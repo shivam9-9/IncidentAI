@@ -1,0 +1,245 @@
+# IncidentAI – root-level compose file
+# Usage (from project root):
+#   cp .env.example .env          # once
+#   docker compose up -d          # start everything
+#   docker compose logs -f        # stream logs
+#   docker compose down -v        # teardown + volumes
+
+name: incidentai
+
+# ── shared defaults ────────────────────────────────────────────────────────────
+x-restart: &restart
+  restart: unless-stopped
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# ── services ───────────────────────────────────────────────────────────────────
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    <<: [*restart, *logging]
+    image: postgres:16-alpine
+    container_name: incidentai-postgres
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:-incidentai}
+      POSTGRES_USER:     ${POSTGRES_USER:-incidentai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-incidentai}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-incidentai} -d ${POSTGRES_DB:-incidentai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - incidentai
+
+  # ── Redis ────────────────────────────────────────────────────────────────────
+  redis:
+    <<: [*restart, *logging]
+    image: redis:7-alpine
+    container_name: incidentai-redis
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - incidentai
+
+  # ── Backend (Spring Boot) ────────────────────────────────────────────────────
+  backend:
+    <<: [*restart, *logging]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BUILDKIT_INLINE_CACHE: "1"
+    image: incidentai/backend:local
+    container_name: incidentai-backend
+    environment:
+      SERVER_PORT:          8080
+      MANAGEMENT_PORT:      8081
+      DATABASE_URL:         jdbc:postgresql://postgres:5432/${POSTGRES_DB:-incidentai}
+      DATABASE_USERNAME:    ${POSTGRES_USER:-incidentai}
+      DATABASE_PASSWORD:    ${POSTGRES_PASSWORD:-incidentai}
+      REDIS_HOST:           redis
+      REDIS_PORT:           6379
+      REDIS_PASSWORD:       ${REDIS_PASSWORD:-}
+      JWT_SECRET:           ${JWT_SECRET:-change-me-in-production-use-a-long-random-secret-of-64-chars!!}
+      JWT_EXPIRATION_MS:    ${JWT_EXPIRATION_MS:-86400000}
+      AGENT_SERVICE_URL:    http://agent-service:8000
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:80,http://localhost:5173}
+      MAIL_HOST:            ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT:            ${MAIL_PORT:-587}
+      MAIL_USERNAME:        ${MAIL_USERNAME:-}
+      MAIL_PASSWORD:        ${MAIL_PASSWORD:-}
+      LOG_LEVEL:            ${LOG_LEVEL:-INFO}
+      JAVA_OPTS:            ${JAVA_OPTS:--Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=200}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Hits the management port (8081) which serves /actuator/health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q UP || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    networks:
+      - incidentai
+
+  # ── Agent Service (Python / LangGraph) ───────────────────────────────────────
+  agent-service:
+    <<: [*restart, *logging]
+    build:
+      context: ./agent-service
+      dockerfile: Dockerfile
+      args:
+        BUILDKIT_INLINE_CACHE: "1"
+    image: incidentai/agent-service:local
+    container_name: incidentai-agent-service
+    environment:
+      HOST:                       0.0.0.0
+      PORT:                       8000
+      BACKEND_BASE_URL:           http://backend:8080/api
+      LLM_PROVIDER:               ${LLM_PROVIDER:-mock}
+      LLM_MODEL:                  ${LLM_MODEL:-gpt-4o-mini}
+      LLM_API_KEY:                ${LLM_API_KEY:-}
+      LLM_BASE_URL:               ${LLM_BASE_URL:-}
+      LLM_TEMPERATURE:            ${LLM_TEMPERATURE:-0.1}
+      LLM_MAX_TOKENS:             ${LLM_MAX_TOKENS:-2048}
+      LLM_MAX_RETRIES:            ${LLM_MAX_RETRIES:-3}
+      CORS_ALLOWED_ORIGINS_RAW:   ${CORS_ALLOWED_ORIGINS:-http://localhost:80,http://localhost:5173}
+      DEBUG:                      ${AGENT_DEBUG:-false}
+    ports:
+      - "${AGENT_SERVICE_PORT:-8000}:8000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health | grep -q UP || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - incidentai
+
+  # ── Frontend (React → Nginx) ─────────────────────────────────────────────────
+  frontend:
+    <<: [*restart, *logging]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+        BUILDKIT_INLINE_CACHE: "1"
+    image: incidentai/frontend:local
+    container_name: incidentai-frontend
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - incidentai
+
+  # ── Prometheus ───────────────────────────────────────────────────────────────
+  prometheus:
+    <<: [*restart, *logging]
+    image: prom/prometheus:v2.55.1
+    container_name: incidentai-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+      - --web.enable-admin-api
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/healthy || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - incidentai
+
+  # ── Grafana ───────────────────────────────────────────────────────────────────
+  grafana:
+    <<: [*restart, *logging]
+    image: grafana/grafana:11.4.0
+    container_name: incidentai-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER:     ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP:     "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_INSTALL_PLUGINS:         ""
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    networks:
+      - incidentai
+
+# ── volumes ────────────────────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+# ── networks ───────────────────────────────────────────────────────────────────
+networks:
+  incidentai:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

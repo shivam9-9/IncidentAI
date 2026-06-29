@@ -1,0 +1,22 @@
+# Build outputs
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config overrides
+application-local.yml
+*.local.yml
+.env
+.env.*
+
+# Git
+.git/
+.gitignore

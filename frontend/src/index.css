@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* ── Light mode ─────────────────────────────────────────────── */
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 221.2 83.2% 53.3%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 221.2 83.2% 53.3%;
+    --radius: 0.5rem;
+    /* Sidebar */
+    --sidebar-background: 222 47% 11%;
+    --sidebar-foreground: 210 40% 85%;
+    --sidebar-primary: 217.2 91.2% 59.8%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 217.2 32.6% 17.5%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217.2 32.6% 20%;
+    --sidebar-muted: 217 20% 55%;
+    /* Severity */
+    --severity-critical: 0 84.2% 60.2%;
+    --severity-high: 24.6 95% 53.1%;
+    --severity-medium: 45.4 93.4% 47.5%;
+    --severity-low: 221.2 83.2% 53.3%;
+  }
+
+  /* ── Dark mode ──────────────────────────────────────────────── */
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 47% 8%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 47% 8%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 224.3 76.3% 48%;
+    /* Sidebar */
+    --sidebar-background: 222.2 84% 4.9%;
+    --sidebar-foreground: 210 40% 85%;
+    --sidebar-primary: 217.2 91.2% 59.8%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 217.2 32.6% 17.5%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 217.2 32.6% 17.5%;
+    --sidebar-muted: 215 20% 55%;
+    /* Severity */
+    --severity-critical: 0 72% 51%;
+    --severity-high: 24.6 95% 53.1%;
+    --severity-medium: 45.4 93.4% 47.5%;
+    --severity-low: 221.2 83.2% 59.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'rlig' 1, 'calt' 1;
+  }
+  /* Smooth scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+  ::-webkit-scrollbar-thumb { @apply bg-border rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-muted-foreground/40; }
+}
+
+/* ── Severity color utilities ─────────────────────────────────── */
+@layer utilities {
+  .severity-critical  { color: hsl(var(--severity-critical)); }
+  .severity-high      { color: hsl(var(--severity-high)); }
+  .severity-medium    { color: hsl(var(--severity-medium)); }
+  .severity-low       { color: hsl(var(--severity-low)); }
+
+  .bg-severity-critical { background-color: hsl(var(--severity-critical) / 0.12); border-color: hsl(var(--severity-critical) / 0.4); }
+  .bg-severity-high     { background-color: hsl(var(--severity-high) / 0.12);     border-color: hsl(var(--severity-high) / 0.4); }
+  .bg-severity-medium   { background-color: hsl(var(--severity-medium) / 0.12);   border-color: hsl(var(--severity-medium) / 0.4); }
+  .bg-severity-low      { background-color: hsl(var(--severity-low) / 0.12);      border-color: hsl(var(--severity-low) / 0.4); }
+
+  /* Agent status */
+  .agent-running  { @apply text-blue-400; }
+  .agent-done     { @apply text-emerald-400; }
+  .agent-error    { @apply text-red-400; }
+  .agent-pending  { @apply text-muted-foreground; }
+
+  /* Animated pulse for live status */
+  .live-pulse::before {
+    content: '';
+    @apply inline-block w-2 h-2 rounded-full bg-green-400 mr-1.5;
+    animation: pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;
+  }
+}

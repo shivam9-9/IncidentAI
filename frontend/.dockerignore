@@ -1,0 +1,28 @@
+# Build outputs (built inside container)
+dist/
+node_modules/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets / local config
+.env
+.env.local
+.env.*.local
+
+# Tests
+coverage/
+*.test.ts
+*.spec.ts
+
+# Git
+.git/
+.gitignore
+
+# Storybook, docs
+storybook-static/
